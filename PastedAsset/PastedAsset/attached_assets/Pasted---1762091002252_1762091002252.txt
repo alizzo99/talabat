@@ -1,0 +1,261 @@
+🧾 نظام إدارة الطلبات والمبيعات الشخصي
+🎯 نظرة عامة على المشروع
+
+الهدف: بناء تطبيق ويب شخصي بسيط لإدارة الطلبات، المبيعات، والمصاريف مع لوحة تحكم إحصائية وإمكانية التصدير.
+المستخدم المستهدف: شخص واحد فقط (المالك).
+السمات: سهل الاستخدام، خفيف، مرن، بواجهة عربية نظيفة.
+
+🛠️ المجموعة التقنية (Tech Stack)
+المكون	التقنية	السبب
+Frontend	Next.js 14 (App Router)	أداء عالي وسهل النشر
+Backend	Supabase	قاعدة بيانات جاهزة مع REST API تلقائي
+التصميم	TailwindCSS	تصميم سريع ومتجاوب
+الرسوم البيانية	Recharts	مكتبة بسيطة ومناسبة للإحصاءات
+التصدير	xlsx + jsPDF	لتصدير Excel وPDF
+المصادقة	Supabase Auth (Email/Password)	حماية بسيطة بدون تعقيد
+الاستضافة	Vercel	مجانية وسريعة ومناسبة لـNext.js
+📁 هيكل المشروع (Project Structure)
+sales-manager/
+├── app/
+│   ├── layout.tsx              # التخطيط العام
+│   ├── page.tsx                # لوحة التحكم (Dashboard)
+│   ├── orders/
+│   │   └── page.tsx            # صفحة الطلبات
+│   ├── expenses/
+│   │   └── page.tsx            # صفحة المصاريف
+│   ├── reports/
+│   │   └── page.tsx            # صفحة التقارير
+│   └── login/
+│       └── page.tsx            # صفحة تسجيل الدخول
+├── components/
+│   ├── Sidebar.tsx             # القائمة الجانبية
+│   ├── OrderForm.tsx           # نموذج الطلب
+│   ├── ExpenseForm.tsx         # نموذج المصروف
+│   ├── StatsCard.tsx           # بطاقة الإحصاء
+│   ├── OrdersTable.tsx         # جدول الطلبات
+│   ├── ExpensesTable.tsx       # جدول المصاريف
+│   └── SalesChart.tsx          # الرسم البياني
+├── lib/
+│   ├── supabase.ts             # إعداد الاتصال بـSupabase
+│   ├── calculations.ts         # حساب الأرباح والمجموعات
+│   └── export.ts               # التصدير إلى Excel وPDF
+├── types/
+│   └── index.ts                # تعريف الأنواع (TypeScript)
+└── public/
+    └── logo.svg                # الشعار
+
+🗄️ قاعدة البيانات (Supabase Schema)
+جدول الطلبات
+CREATE TABLE orders (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  order_date DATE DEFAULT CURRENT_DATE,
+  customer_name TEXT NOT NULL,
+  customer_phone TEXT,
+  product_name TEXT NOT NULL,
+  quantity INT NOT NULL CHECK (quantity > 0),
+  unit_price NUMERIC(10,2) NOT NULL CHECK (unit_price >= 0),
+  unit_cost NUMERIC(10,2) NOT NULL CHECK (unit_cost >= 0),
+  total_price NUMERIC(10,2) GENERATED ALWAYS AS (quantity * unit_price) STORED,
+  total_cost NUMERIC(10,2) GENERATED ALWAYS AS (quantity * unit_cost) STORED,
+  profit NUMERIC(10,2) GENERATED ALWAYS AS ((quantity * unit_price) - (quantity * unit_cost)) STORED,
+  status TEXT DEFAULT 'جديد' CHECK (status IN ('جديد', 'قيد التجهيز', 'تم التوصيل', 'ملغى')),
+  payment_method TEXT CHECK (payment_method IN ('نقدي', 'تحويل بنكي', 'بطاقة', 'آجل')),
+  notes TEXT
+);
+
+جدول المصاريف
+CREATE TABLE expenses (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  expense_date DATE DEFAULT CURRENT_DATE,
+  category TEXT NOT NULL CHECK (category IN ('توصيل', 'تغليف', 'مواد خام', 'إيجار', 'رواتب', 'تسويق', 'أخرى')),
+  amount NUMERIC(10,2) NOT NULL CHECK (amount > 0),
+  description TEXT,
+  notes TEXT
+);
+
+الفهارس والسياسات
+CREATE INDEX idx_orders_date ON orders(order_date DESC);
+CREATE INDEX idx_expenses_date ON expenses(expense_date DESC);
+
+ALTER TABLE orders ENABLE ROW LEVEL SECURITY;
+ALTER TABLE expenses ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "allow authenticated users" ON orders
+  FOR ALL USING (auth.role() = 'authenticated');
+
+CREATE POLICY "allow authenticated users" ON expenses
+  FOR ALL USING (auth.role() = 'authenticated');
+
+📊 صفحات ومكونات النظام
+🟦 1. الصفحة الرئيسية (Dashboard)
+
+المكونات:
+
+بطاقات إحصائية (عدد الطلبات اليوم، إجمالي المبيعات الشهرية، إجمالي المصاريف، صافي الربح)
+
+رسم بياني (مبيعات آخر 7 أيام)
+
+جدول آخر 5 طلبات
+
+الوظائف:
+
+حسابات إجمالية عبر استعلامات Supabase
+
+تحديث تلقائي عند تعديل الطلبات أو المصاريف
+
+🟩 2. صفحة الطلبات (Orders)
+
+الوظائف:
+
+إضافة، تعديل، حذف الطلب
+
+تصفية حسب الحالة أو الاسم أو المنتج
+
+حساب المجموع والربح تلقائيًا
+
+النموذج:
+
+interface OrderFormData {
+  customer_name: string;
+  customer_phone?: string;
+  product_name: string;
+  quantity: number;
+  unit_price: number;
+  unit_cost: number;
+  payment_method: 'نقدي' | 'تحويل بنكي' | 'بطاقة' | 'آجل';
+  notes?: string;
+}
+
+🟨 3. صفحة المصاريف (Expenses)
+
+الوظائف:
+
+تسجيل مصروف جديد
+
+تصفية حسب الفئة أو التاريخ
+
+عرض الإجمالي الشهري
+
+الفئات المتاحة:
+توصيل، تغليف، مواد خام، إيجار، رواتب، تسويق، أخرى.
+
+🟥 4. صفحة التقارير (Reports)
+
+الأقسام:
+
+الملخص الشهري:
+إجمالي المبيعات - التكاليف - المصاريف = صافي الربح.
+
+تقرير المنتجات:
+يعرض أفضل وأسوأ المنتجات.
+
+أزرار التصدير:
+Excel وPDF عبر xlsx وjsPDF.
+
+🔐 نظام الدخول البسيط
+
+مستخدم واحد فقط في Supabase Auth.
+
+صفحة /login تحتوي على بريد إلكتروني وكلمة مرور.
+
+Middleware يحجب الصفحات عن غير المسجلين.
+
+🎨 التصميم (UI/UX)
+الألوان
+:root {
+  --primary: #3b82f6;
+  --primary-dark: #2563eb;
+  --success: #10b981;
+  --danger: #ef4444;
+  --warning: #f59e0b;
+  --gray: #6b7280;
+  --gray-light: #f3f4f6;
+  --white: #ffffff;
+}
+
+البنية البصرية
+
+تصميم متجاوب يعمل على الموبايل والكمبيوتر.
+
+أزرار واضحة، ألوان موحدة.
+
+القوائم الجانبية قابلة للطي في الموبايل.
+
+دعم اللغة العربية (RTL).
+
+📤 وظائف التصدير
+التصدير إلى Excel
+
+يتم عبر مكتبة xlsx:
+
+import * as XLSX from 'xlsx';
+
+export function exportToExcel(orders, expenses) {
+  const wb = XLSX.utils.book_new();
+  const ordersSheet = XLSX.utils.json_to_sheet(orders);
+  const expensesSheet = XLSX.utils.json_to_sheet(expenses);
+  XLSX.utils.book_append_sheet(wb, ordersSheet, 'الطلبات');
+  XLSX.utils.book_append_sheet(wb, expensesSheet, 'المصاريف');
+  XLSX.writeFile(wb, 'تقرير_المبيعات.xlsx');
+}
+
+التصدير إلى PDF
+
+يتم عبر jsPDF:
+
+import jsPDF from 'jspdf';
+import 'jspdf-autotable';
+
+export function exportToPDF(data) {
+  const doc = new jsPDF();
+  doc.setFontSize(18);
+  doc.text('تقرير المبيعات', 105, 20, { align: 'center' });
+  doc.autoTable({
+    head: [['المنتج', 'الكمية', 'إجمالي البيع', 'الربح']],
+    body: data,
+    startY: 30
+  });
+  doc.save('تقرير.pdf');
+}
+
+⚙️ الخطوات العامة للتنفيذ
+
+إنشاء مشروع Next.js جديد وتشغيل TailwindCSS.
+
+إعداد Supabase (المفاتيح في .env.local).
+
+تنفيذ قاعدة البيانات السابقة عبر SQL Editor.
+
+إنشاء مكونات الواجهة (Sidebar, Cards, Forms, Tables).
+
+بناء صفحات (Dashboard, Orders, Expenses, Reports).
+
+تفعيل المصادقة في Supabase.
+
+اختبار جميع العمليات (إضافة – تعديل – حذف – تصدير).
+
+رفع المشروع على GitHub ثم نشره في Vercel.
+
+✅ قائمة التحقق (Checklist)
+
+ إعداد Supabase والـEnv Keys
+
+ إنشاء الجداول وتنفيذ SQL
+
+ إعداد المصادقة
+
+ تنفيذ واجهة Dashboard
+
+ تنفيذ CRUD للطلبات
+
+ تنفيذ CRUD للمصاريف
+
+ إنشاء صفحة التقارير
+
+ إضافة التصدير إلى Excel وPDF
+
+ اختبار كامل قبل النشر
+
+ نشر المشروع على Vercel
